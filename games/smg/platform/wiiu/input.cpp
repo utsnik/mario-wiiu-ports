@@ -1298,6 +1298,90 @@ void report_callbacks()
     }
 }
 
+/* Tilt steering (#12). The game calls port_input_use_tilt every frame it steers by the Wii Remote's tilt
+ * (Ray surfing and its penguin lesson, the Star Ball). A Wii Remote keeps its real accelerometer. Without
+ * one (GamePad, Pro or Classic controller) the stick leans a virtual Remote instead: left/right leans it
+ * sideways, up/down tips it forward/back around the hold the game expects (neutral pitch: 0 = level for
+ * the ray, 80 = nearly upright for the ball). Until now that virtual Remote stood still and upright, so the
+ * ray could not turn and the lesson's "hold it level" step could never pass. */
+volatile u32 s_tilt_field = ~0u;     // presented frame of the game's last port_input_use_tilt call
+volatile f32 s_tilt_neutral_deg;
+u32 s_tilt_step_field = ~0u;
+f32 s_tilt_roll_deg;
+f32 s_tilt_pitch_deg;
+bool s_tilt_on;
+u32 s_tilt_log_count;
+u32 s_tilt_switch_log_count;
+bool s_tilt_stick_disabled;  // SD marker notiltstick: the old fixed upright Remote (A/B tests)
+// Full stick = 60 degrees sideways: past the lesson's turn check (x 0.65 = 41 degrees), like a firm lean.
+constexpr f32 kTiltRollMaxDeg = 60.0f;
+// Forward/back: the ball reaches full speed at 30 degrees; near level (the ray) keep it under the lesson's
+// "standing up" (y -0.5) and "straight" (|y| < 0.45) limits.
+constexpr f32 kTiltPitchMaxUprightDeg = 35.0f;
+constexpr f32 kTiltPitchMaxLevelDeg = 20.0f;
+// Ease towards the stick (about 1/6 s from centre to full) so the motion never reads as a shake.
+constexpr f32 kTiltStepDeg = 6.0f;
+
+f32 tilt_step(f32 current, f32 target)
+{
+    const f32 delta = target - current;
+    if (delta > kTiltStepDeg)
+        return current + kTiltStepDeg;
+    if (delta < -kTiltStepDeg)
+        return current - kTiltStepDeg;
+    return target;
+}
+
+bool tilt_wanted(u32 field)
+{
+    const u32 last = s_tilt_field;
+    const bool on = last != ~0u && field - last <= 3u;
+    if (on != s_tilt_on) {
+        // The lean is kept across short gaps: the ray skips its tilt read while it is in the air.
+        s_tilt_on = on;
+        if (s_tilt_switch_log_count < 40) {
+            ++s_tilt_switch_log_count;
+            port_log("[smg-input] tilt steering %s (neutral pitch %.0f) field %u\n", on ? "on" : "off",
+                     (double)s_tilt_neutral_deg, (unsigned)field);
+        }
+    }
+    return on;
+}
+
+// The game turns the KPAD reading k into its own axes as (-k.x, k.z, -k.y) (WPadAcceleration::update).
+// In those axes a still Remote pitched P from level (90 = pointing up) and leaned R to the right reads
+// (sin R, -sin P cos R, cos P cos R): P = 0 is the level (0, 0, 1) the ray lesson checks for (and the old
+// fixed value), P = 80 the ball's rest angle (its base is 10 degrees from upright). Left = negative x, as
+// the lesson's "turn left" check (x < -0.65) wants.
+void apply_stick_tilt(KPADStatus& status, f32 stick_x, f32 stick_y, u32 field)
+{
+    const f32 neutral = s_tilt_neutral_deg;
+    if (field != s_tilt_step_field) {
+        s_tilt_step_field = field;
+        const f32 pitch_max = neutral >= 45.0f ? kTiltPitchMaxUprightDeg : kTiltPitchMaxLevelDeg;
+        const f32 sx = std::fmax(-1.0f, std::fmin(1.0f, stick_x));
+        const f32 sy = std::fmax(-1.0f, std::fmin(1.0f, stick_y));
+        s_tilt_roll_deg = tilt_step(s_tilt_roll_deg, sx * kTiltRollMaxDeg);
+        s_tilt_pitch_deg = tilt_step(s_tilt_pitch_deg, sy * pitch_max);  // stick up = tip forward
+        if (s_script_count && s_tilt_log_count < 400 && (field % 30u) == 0) {
+            ++s_tilt_log_count;
+            port_log("[smg-input] tilt field %u stick %.2f %.2f roll %.0f pitch %.0f\n", (unsigned)field,
+                     (double)sx, (double)sy, (double)s_tilt_roll_deg, (double)s_tilt_pitch_deg);
+        }
+    }
+    const f32 kDeg = 3.14159265f / 180.0f;
+    const f32 p = (neutral - s_tilt_pitch_deg) * kDeg;
+    const f32 r = s_tilt_roll_deg * kDeg;
+    const f32 game_x = std::sin(r);
+    const f32 game_y = -std::sin(p) * std::cos(r);
+    const f32 game_z = std::cos(p) * std::cos(r);
+    status.acc.x = -game_x;
+    status.acc.y = -game_z;
+    status.acc.z = game_y;
+    status.acc_value = 1.0f;
+    status.acc_speed = 0.0f;
+}
+
 void fill_status(KPADStatus& status, s32 chan)
 {
     std::memset(&status, 0, sizeof(status));
@@ -1308,6 +1392,7 @@ void fill_status(KPADStatus& status, s32 chan)
     const ScriptEvent* pointer = nullptr;
     bool spin = s_vpad_spin_hold;
     bool has_real = false;
+    bool no_motion = true;  // no Wii Remote accelerometer behind this channel
 #if defined(TARGET_WIIU)
     s32 real_chan = -1;
     if (chan == WPAD_CHAN0)
@@ -1322,10 +1407,14 @@ void fill_status(KPADStatus& status, s32 chan)
         stick_y = status.ex_status.fs.stick.y;
         spin = s_real[real_chan].shake;
         const WutKPADStatus& raw = s_real[real_chan].raw;
-        if (raw.extension_type == WPAD_EXT_PRO_CONTROLLER)
+        no_motion = false;
+        if (raw.extension_type == WPAD_EXT_PRO_CONTROLLER) {
             spin = (raw.ext.pro.hold & (0x08u | 0x20u)) != 0;
-        else if (raw.extension_type == WPAD_EXT_CLASSIC || raw.extension_type == WPAD_EXT_MPLUS_CLASSIC)
+            no_motion = true;
+        } else if (raw.extension_type == WPAD_EXT_CLASSIC || raw.extension_type == WPAD_EXT_MPLUS_CLASSIC) {
             spin = (raw.ext.classic.hold & (0x08u | 0x20u)) != 0;
+            no_motion = true;
+        }
         if (s_touch_feed && !s_touch_pointer_valid) {
             status.pos.x = s_touch_feed_x;
             status.pos.y = s_touch_feed_y;
@@ -1422,6 +1511,8 @@ void fill_status(KPADStatus& status, s32 chan)
         status.ex_status.fs.acc.z = 0.0f;
         status.ex_status.fs.acc_value = 1.0f;
     }
+    if (tilt_wanted(field) && no_motion && chan == WPAD_CHAN0 && !s_tilt_stick_disabled)
+        apply_stick_tilt(status, stick_x, stick_y, field);
     s_touch_tap_button = 0;
     s_touch_release_pending = false;
 }
@@ -1429,6 +1520,12 @@ void fill_status(KPADStatus& status, s32 chan)
 } // namespace
 
 extern "C" {
+
+void smg_wiiu_input_use_tilt(float neutral_pitch_deg)
+{
+    s_tilt_neutral_deg = neutral_pitch_deg;
+    s_tilt_field = sms_wiiu_frame_count();
+}
 
 #if defined(TARGET_WIIU)
 void __wrap_WPADInit(void)
@@ -1463,6 +1560,9 @@ void WPADInit(void)
     s_gyro_pointer_enabled = sms_wiiu_sd_marker("gyropointer") != 0;
     port_log("[smg-input] gyro pointer %s (SD marker gyropointer)\n",
              s_gyro_pointer_enabled ? "enabled" : "disabled");
+    s_tilt_stick_disabled = sms_wiiu_sd_marker("notiltstick") != 0;
+    if (s_tilt_stick_disabled)
+        port_log("[smg-input] stick tilt disabled (SD marker notiltstick)\n");
     s_pointer_source = POINTER_SOURCE_NONE;
     s_hardware_pointer_valid = false;
     s_touch_pointer_valid = false;

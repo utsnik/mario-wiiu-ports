@@ -522,9 +522,10 @@ void port_perf_prepare(int64_t) {}
 void port_perf_render(int64_t, int64_t) {}
 void port_perf_gpu_wait(int64_t) {}
 
-void port_input_use_tilt(float)
+extern "C" void smg_wiiu_input_use_tilt(float neutral_pitch_deg);  // input.cpp
+void port_input_use_tilt(float neutral_pitch_deg)
 {
-    log_unsupported_once(&s_input_warned, "input");
+    smg_wiiu_input_use_tilt(neutral_pitch_deg);
 }
 void port_input_request_pause(void)
 {

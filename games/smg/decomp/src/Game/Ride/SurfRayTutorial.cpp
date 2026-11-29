@@ -8,6 +8,9 @@
 #include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/SoundUtil.hpp"
 #include "Game/Util/TalkUtil.hpp"
+#ifdef TARGET_PC
+#include "port/port.h"
+#endif
 
 namespace {
     static const s32 sStepTalk = 150;
@@ -342,6 +345,10 @@ void SurfRayTutorial::omitTutorial() const {
 }
 
 void SurfRayTutorial::nextTutorial() {
+#ifdef TARGET_PC
+    static int sLessonStep = 0;
+    port_log("[surf-lesson] step %d done (acc %.2f %.2f %.2f)\n", ++sLessonStep, mPadAccel.x, mPadAccel.y, mPadAccel.z);
+#endif
     if (isNerve(GET_NERVE(SurfRayTutorial, SurfRayTutorialNrvTutorialAllStart))) {
         setNerve(GET_NERVE(SurfRayTutorial, SurfRayTutorialNrvTutorialStraightStart));
     } else if (isNerve(GET_NERVE(SurfRayTutorial, SurfRayTutorialNrvTutorialStraightStart))) {
@@ -383,6 +390,9 @@ void SurfRayTutorial::prevTutorial() {
     }
 
     MR::sendMsgToGroupMember(ACTMES_TUTORIAL_PREV, mHost, MR::getSensor(mHost, 0), "body");
+#ifdef TARGET_PC
+    port_log("[surf-lesson] back a step (acc %.2f %.2f %.2f)\n", mPadAccel.x, mPadAccel.y, mPadAccel.z);
+#endif
 }
 
 void SurfRayTutorial::startTimerSound(s32 step, s32 param2) {
