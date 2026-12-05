@@ -1039,6 +1039,13 @@ bool SurfRay::tryJumpOrFall() {
             mOrthoVelocity.mult(25.0f);
         }
 
+#ifdef TARGET_PC
+        static int sJumpLogs = 0;
+        if (sJumpLogs < 60) {
+            ++sJumpLogs;
+            port_log("[surf-jump] jump %d\n", sJumpLogs);
+        }
+#endif
         if (mOrthoVelocity.length() > 23.0f) {
             setNerve(GET_NERVE(SurfRay, SurfRayNrvRideJumpHigh));
         } else {

@@ -5,6 +5,7 @@
 
 #if defined(TARGET_WIIU)
 extern "C" uint32_t sms_wiiu_spin_frames_since_press(void);
+extern "C" int sms_wiiu_tilt_from_stick(void);
 #endif
 
 void WPadHVSwing_FORCE_MATCH_SDATA2() {
@@ -112,6 +113,21 @@ void WPadHVSwing::updateCentrifugal() {
 void WPadHVSwing::update() {
     updateSwing();
     updateCentrifugal();
+
+#if defined(TARGET_WIIU)
+    /* While the stick tilts a virtual Remote its readings are steering, not swings: only the spin
+     * button below may swing then (a stick lean made the manta jump by itself). */
+    if (mChannel == WPAD_DEV_CORE && pPad->mChannel == WPAD_CHAN0 && sms_wiiu_tilt_from_stick()) {
+        mIsSwing = false;
+        mIsSwingLatched = false;
+        mSwingLatchedFrames = 0;
+        mSwingBelowThresholdFrames = 0;
+        mSwingDetected = false;
+        mSwingTriggered = false;
+        mSwingHoldFrames = 0;
+        mSwingCooldownFrames = 0;
+    }
+#endif
 
     mIsTriggerSwing = false;
     if (mSwingLatchedFrames == 1) {

@@ -1313,6 +1313,8 @@ bool s_tilt_on;
 u32 s_tilt_log_count;
 u32 s_tilt_switch_log_count;
 bool s_tilt_stick_disabled;  // SD marker notiltstick: the old fixed upright Remote (A/B tests)
+u32 s_tilt_applied_field = ~0u;  // last presented frame the stick leaned player 1's virtual Remote
+bool s_tilt_swing_allowed;  // SD marker tiltswing: stick-tilt readings may swing again (4.3.1, A/B tests)
 // Full stick = 60 degrees sideways: past the lesson's turn check (x 0.65 = 41 degrees), like a firm lean.
 constexpr f32 kTiltRollMaxDeg = 60.0f;
 // Forward/back: the ball reaches full speed at 30 degrees; near level (the ray) keep it under the lesson's
@@ -1356,6 +1358,7 @@ bool tilt_wanted(u32 field)
 void apply_stick_tilt(KPADStatus& status, f32 stick_x, f32 stick_y, u32 field)
 {
     const f32 neutral = s_tilt_neutral_deg;
+    s_tilt_applied_field = field;
     if (field != s_tilt_step_field) {
         s_tilt_step_field = field;
         const f32 pitch_max = neutral >= 45.0f ? kTiltPitchMaxUprightDeg : kTiltPitchMaxLevelDeg;
@@ -1561,6 +1564,9 @@ void WPADInit(void)
     port_log("[smg-input] gyro pointer %s (SD marker gyropointer)\n",
              s_gyro_pointer_enabled ? "enabled" : "disabled");
     s_tilt_stick_disabled = sms_wiiu_sd_marker("notiltstick") != 0;
+    s_tilt_swing_allowed = sms_wiiu_sd_marker("tiltswing") != 0;
+    if (s_tilt_swing_allowed)
+        port_log("[smg-input] stick tilt may swing (SD marker tiltswing)\n");
     if (s_tilt_stick_disabled)
         port_log("[smg-input] stick tilt disabled (SD marker notiltstick)\n");
     s_pointer_source = POINTER_SOURCE_NONE;
@@ -1636,6 +1642,15 @@ void KPADReset(void)
 uint32_t sms_wiiu_spin_frames_since_press(void)
 {
     return s_spin_frames_since_press;
+}
+
+/* True while the stick leans player 1's virtual Remote, and for 30 frames after: the game's swing
+ * detector compares the reading with one 20 samples old, and a full stick lean moves it by 1.0, its
+ * swing threshold (left to right: 1.7). The manta then jumped by itself (GBAtemp, Pro Controller). */
+int sms_wiiu_tilt_from_stick(void)
+{
+    const u32 last = s_tilt_applied_field;
+    return !s_tilt_swing_allowed && last != ~0u && sms_wiiu_frame_count() - last <= 30u;
 }
 #endif
 
