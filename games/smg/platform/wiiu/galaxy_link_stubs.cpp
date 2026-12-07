@@ -13,16 +13,6 @@ bool AreaForm::isInVolume(const TVec3f&) const { return false; }
 void SimpleBreakableObjBase::control() {}
 void JASInstEffect::effect(int, int, JASInstParam*) const {}
 
-extern "C" {
-
-void GDSetGenMode(u8, u8, u8) {}
-void GDSetTevColor(GXTevRegID, GXColor) {}
-void GDSetTexCoordGen(GXTexCoordID, GXTexGenType, GXTexGenSrc, GXBool, u32) {}
-void GDSetChanAmbColor(GXChannelID, GXColor) {}
-void GDSetFog(GXFogType, f32, f32, f32, f32, GXColor) {}
-
-}
-
 namespace JASystem { namespace AudioThread {
 u32 getDSPSyncCount() { return 0; }
 } }

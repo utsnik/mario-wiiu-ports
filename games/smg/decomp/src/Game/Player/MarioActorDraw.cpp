@@ -38,6 +38,8 @@
 
 #if defined(TARGET_WIIU) && defined(PORT_GAME_SMG)
 extern "C" int sms_wiiu_sd_marker(const char* name);
+// FullScreenBlur.cpp stages the blur's mini screen here; made with the blur texture, in the scene heap.
+JUTTexture* gSmsWiiUFullScreenBlurCorner = nullptr;
 #endif
 
 namespace MR {
@@ -129,6 +131,9 @@ void MarioActor::initDrawAndModel() {
     {
         MR::CurrentHeapRestorer restorer(static_cast< JKRHeap* >(MR::getSceneHeapGDDR3()));
         _B7C = new JUTTexture(0x80, 0x40, GX_TF_RGB565);
+#if defined(TARGET_WIIU) && defined(PORT_GAME_SMG)
+        gSmsWiiUFullScreenBlurCorner = new JUTTexture(0x80, 0x40, GX_TF_RGBA8);
+#endif
 
         for (u32 i = 0; i < 2; i++) {
             mMaskTextures[i] = new JUTTexture(8, 8, GX_TF_IA4);

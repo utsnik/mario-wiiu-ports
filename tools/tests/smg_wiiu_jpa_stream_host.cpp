@@ -62,6 +62,7 @@ void textureStreamWritten(const void*, uint32_t) {}
 void textureStreamWrittenLinear(const void*, uint32_t, uint32_t) {}
 void rendererGameDlCall() {}
 void rendererGpuCatMark(uint8_t, uint32_t) {}
+void rendererShadowVolumeInstanced(const SmsWiiuShadowVolumeInstancedDesc*) {}
 void jpaFinalVxBeginCheck(const SmsWiiuJpaFinalVxDesc*) {}
 void jpaFinalVxSubmit(const SmsWiiuJpaFinalVxDesc*) {}
 PrimClass primClass(uint8_t op) { return op >= 0xb8 ? PRIM_POINTS : op >= 0xa8 ? PRIM_LINES : PRIM_TRIS; }

@@ -1162,13 +1162,14 @@ void translate_real_status(RealController& controller)
 
 /* The device type the game expects for a real controller: Galaxy reads it from the
  * extension callback and WPADProbe, and only FREESTYLE (Remote + Nunchuk) counts as a
- * playable controller. The Pro Controller plays as one, like the GamePad. */
+ * playable controller. The Pro Controller and the Classic Controller play as one, like
+ * the GamePad; reporting CLASSIC made the game ask for a Nunchuk (GitHub #8). */
 u32 real_dev_type(u8 extension)
 {
     if (extension == WPAD_EXT_PRO_CONTROLLER)
         return WPAD_DEV_FREESTYLE;
     if (extension == WPAD_EXT_CLASSIC || extension == WPAD_EXT_MPLUS_CLASSIC)
-        return WPAD_DEV_CLASSIC;
+        return WPAD_DEV_FREESTYLE;
     if (extension == WPAD_EXT_NUNCHUK || extension == WPAD_EXT_MPLUS_NUNCHUK)
         return WPAD_DEV_FREESTYLE;
     return WPAD_DEV_CORE;

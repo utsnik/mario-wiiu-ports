@@ -252,6 +252,12 @@ GXFifoObj* GXInit(void* base, u32 size) {
     GXSetCurrentMtx(GX_PNMTX0);
     for (int i = 0; i < 8; i++) GXSetTexCoordGen2(GXTexCoordID(i), GX_TG_MTX2x4, GXTexGenSrc(GX_TG_TEX0 + i), GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);
     GXSetNumTexGens(1);
+    // The Revolution GXInit (__GXInitRevBits; libogc does the same) turns the
+    // dual texture transform on, so every texgen also goes through its post
+    // matrix (GX_PTIDENTITY unless the game picks another).  Without it King
+    // Kaliente's magma lost its projection post matrix and sampled the white
+    // end of its gradient (#11).
+    apiXF1(XF_REG_BASE + XFR_DUALTEX, 1);
     GXSetNumChans(0);
     GXSetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
     GXSetChanCtrl(GX_COLOR1A1, GX_FALSE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);

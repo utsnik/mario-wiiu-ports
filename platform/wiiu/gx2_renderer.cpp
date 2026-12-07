@@ -3505,8 +3505,16 @@ static bool initVertexProgram(VertexProgram& shader) {
             const uint32_t indexChan = (coord + 1) & 3;
             vertexMatrixTransform(alu, 52, index, indexChan, 55, SMS_GX2_VX_ORACLE == 4 ? 60 : 0,
                                   SMS_GX2_VX_ORACLE != 4);
-            if ((key.dualTex & 1) != 0) {
+            // An identity post matrix without normalisation leaves the
+            // texcoord unchanged: skip it (the common case once dual
+            // texture transforms are on, as the SDK has them).
+            const bool postIdentity = (key.postTex[coord] & 0x13f) == 61;
+            if ((key.dualTex & 1) != 0 && !postIdentity) {
                 const uint32_t post = key.postTex[coord];
+                // A 2x4 (ST) texgen feeds the post matrix q = 1, as
+                // transformTev does; row 2 belongs to the next matrix.
+                if (((tg >> 1) & 1) == 0)
+                    vertexEmit(alu, {ALU_MOV(_R(55), _z, ALU_SRC_1, _x)});
                 if ((post >> 8) & 1) {
                     vertexEmit(alu, {ALU_MOV(_R(55), _w, ALU_SRC_0, _x)});
                     vertexEmitDot4(alu, 56, _x, _R(55), _R(55));

@@ -39,7 +39,8 @@ void CinemaFrame::appear() {
 // left out; the frame's black (closing to it and opening from it, around the
 // fly-in) darkens the whole view instead, like the game's fades.  On the
 // virtual screen the bars are left out too; the frame shows only while it
-// closes to black or opens from it.
+// closes to black or opens from it.  On the Wii U the TV is the game's own
+// screen, so the bars are drawn as on the Wii (GBAtemp: no cutscene bars).
 void CinemaFrame::draw() const {
     f32 black = getBlackRate();
     if (port_vr_diorama()) {
@@ -48,9 +49,11 @@ void CinemaFrame::draw() const {
         }
         return;
     }
+#if !defined(TARGET_WIIU)
     if (black <= 0.0f) {
         return;
     }
+#endif
     LayoutActor::draw();
 }
 
