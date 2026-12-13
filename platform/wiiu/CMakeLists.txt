@@ -101,7 +101,7 @@ if(PORT_GAME STREQUAL "smg")
     ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/wiiu/port_heap.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/misc/msl_math.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/misc/msl_rand.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../decomp/libs/dolphin/src/gd/GDBase.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../games/smg/platform/wiiu/galaxy_gdbase.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../decomp/libs/dolphin/src/gd/GDGeometry.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../decomp/libs/dolphin/src/gd/GDLight.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../decomp/libs/dolphin/src/gd/GDPixel.c

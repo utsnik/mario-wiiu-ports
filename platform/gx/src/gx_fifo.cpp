@@ -1488,7 +1488,11 @@ static uint32_t parse(const uint8_t* p, uint32_t n, uint32_t* need) {
 #ifdef SMS_GX_HOST_STREAM_TEST
             ++s_hostTestUnknownOpcodes;
 #endif
-            logmsg("unknown FIFO opcode 0x%02X, skipping byte", op);
+            {  // 2026-12-13: a malformed list repeated every draw flooded the log (Gateway trail 18 fps on console).
+                static uint32_t s_unknownOps;
+                if (++s_unknownOps <= 16 || (s_unknownOps & 0xFFFF) == 0)
+                    logmsg("unknown FIFO opcode 0x%02X, skipping byte (#%u)", op, s_unknownOps);
+            }
             p++;
             continue;
         }
@@ -1545,10 +1549,25 @@ extern "C" void sms_gx_host_test_record(uint8_t phase, uint32_t value) {
 }
 #endif
 
+// 2026-12-13 diagnostic: dump the first lists that end inside a command; rate-limit the message.
+static void noteDlTail(const uint8_t* data, uint32_t used, uint32_t size) {
+    static uint32_t s_tailErrors;
+    ++s_tailErrors;
+    if (s_tailErrors <= 4 && data) {
+        char hex[3 * 64 + 1];
+        uint32_t n = size < 64 ? size : 64;
+        for (uint32_t i = 0; i < n; i++) snprintf(hex + 3 * i, 4, "%02X ", data[i]);
+        hex[3 * n] = 0;
+        logmsg("dltail ptr=%p size=%u used=%u bytes: %s", (const void*)data, size, used, hex);
+    }
+    if (s_tailErrors <= 16 || (s_tailErrors & 0xFFFF) == 0)
+        logmsg("display list ends inside a command (%u of %u bytes used) (#%u)", used, size, s_tailErrors);
+}
+
 void runCommands(const uint8_t* data, uint32_t size) { SMS_PORT_HEAP_SCOPE();
     uint32_t need = 0;
     uint32_t used = parse(data, size, &need);
-    if (used < size) logmsg("display list ends inside a command (%u of %u bytes used)", used, size);
+    if (used < size) noteDlTail(data, used, size);
 }
 
 // ------------------------------------------------------------------ display-list cache
@@ -2087,7 +2106,7 @@ static void callDisplayListImpl(const uint8_t* data, uint32_t size) { SMS_PORT_H
     uint32_t used = parse(data, size, &need);
     s_dlRec = nullptr;
     noteDlMiss(e.verts, uint32_t(e.runs.size()));
-    if (used < size) logmsg("display list ends inside a command (%u of %u bytes used)", used, size);
+    if (used < size) noteDlTail(data, used, size);
     if (s_dlRecFail || used < size) {  // not only draws: kept if it only sets state
         e.runs.clear();
         e.verts = 0;
